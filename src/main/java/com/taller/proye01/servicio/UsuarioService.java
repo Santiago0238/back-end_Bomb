@@ -1,4 +1,6 @@
 package com.taller.proye01.servicio;
+import com.taller.proye01.DTO.CambiarPasswordDTO;
+import com.taller.proye01.DTO.RestablecerPasswordDTO;
 
 import java.util.List;
 
@@ -22,4 +24,8 @@ public interface UsuarioService {
 	Usuario modificarUsuario(Integer id, Usuario usuario);
 
 	void eliminarUsuario(Integer id);
+	
+	RestablecerPasswordDTO restablecerPassword(Integer id);
+
+	String cambiarPassword(Integer id, CambiarPasswordDTO dto);
 }

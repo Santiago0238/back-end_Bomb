@@ -58,4 +58,25 @@ public class ComunidadController {
 
         return ResponseEntity.ok(comunidadService.filtrarPorNivelRiesgo(nivelRiesgo));
     }
+    @GetMapping("/cercana")
+    public ResponseEntity<Map<String, Object>> buscarMasCercana(
+            @RequestParam Double latitud,
+            @RequestParam Double longitud) {
+
+        return ResponseEntity.ok(
+                comunidadService.buscarMasCercana(latitud, longitud));
+    }
+
+    @GetMapping("/{id}/distancia")
+    public ResponseEntity<Double> calcularDistancia(
+            @PathVariable Integer id,
+            @RequestParam Double latitud,
+            @RequestParam Double longitud) {
+
+        return ResponseEntity.ok(
+                comunidadService.calcularDistancia(
+                        id,
+                        latitud,
+                        longitud));
+    }
 }

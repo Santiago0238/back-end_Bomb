@@ -26,9 +26,7 @@ public class PuntoRuta {
     @Column(name = "nombre", length = 255)
     private String nombre;
 
-    @Column(name = "descripcion", length = 500)
-    private String descripcion;
-
+    
     @Column(name = "elevacion")
     private Double elevacion;
 
@@ -37,7 +35,7 @@ public class PuntoRuta {
 
     @JsonIgnore
     @Column(
-        name = "geom",
+        name = "punto",
         columnDefinition = "geometry(PointZ,4326)"
     )
     private Point punto;

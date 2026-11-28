@@ -3,11 +3,22 @@ package com.taller.proye01.controller;
 
 import java.util.List;
 
+
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.server.ResponseStatusException;
 
 import com.taller.proye01.model.Usuario;
 import com.taller.proye01.servicio.UsuarioService;
+
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import com.taller.proye01.servicio.AuthService.SesionUsuario;
+
+
+import org.springframework.security.core.Authentication;
+import com.taller.proye01.DTO.CambiarPasswordDTO;
+import com.taller.proye01.DTO.RestablecerPasswordDTO;
 
 
 
@@ -87,5 +98,55 @@ public class UsuarioController {
         usuarioService.eliminarUsuario(id);
         return "Usuario eliminado correctamente";
     }
+    
 
+    @PostMapping("/{id}/restablecer-password")
+    public ResponseEntity<RestablecerPasswordDTO> restablecerPassword(
+            @PathVariable Integer id,
+            Authentication authentication) {
+
+        SesionUsuario sesion = obtenerSesion(authentication);
+
+        // Solo el administrador puede restablecer contraseñas.
+        if (!"ADMINISTRADOR".equalsIgnoreCase(sesion.nombreRol())) {
+            throw new ResponseStatusException(
+                    HttpStatus.FORBIDDEN,
+                    "No tiene autorización para restablecer contraseñas de otros usuarios"
+            );
+        }
+
+        RestablecerPasswordDTO respuesta = usuarioService.restablecerPassword(id);
+        return ResponseEntity.ok(respuesta);
+    }
+
+    @PutMapping("/{id}/cambiar-password")
+    public ResponseEntity<String> cambiarPassword(
+            @PathVariable Integer id,
+            @RequestBody CambiarPasswordDTO dto,
+            Authentication authentication) {
+
+        SesionUsuario sesion = obtenerSesion(authentication);
+
+        // El usuario solo puede cambiar su propia contraseña.
+        if (!sesion.id().equals(id)) {
+            throw new ResponseStatusException(
+                    HttpStatus.FORBIDDEN,
+                    "No puedes modificar la contraseña de otro usuario"
+            );
+        }
+
+        String respuesta = usuarioService.cambiarPassword(id, dto);
+        return ResponseEntity.ok(respuesta);
+    }
+    private SesionUsuario obtenerSesion(Authentication authentication) {
+        if (authentication == null ||
+            !(authentication.getPrincipal() instanceof SesionUsuario)) {
+            throw new ResponseStatusException(
+                    HttpStatus.UNAUTHORIZED,
+                    "No se pudo identificar al usuario autenticado"
+            );
+        }
+
+        return (SesionUsuario) authentication.getPrincipal();
+    }
 }

@@ -318,4 +318,62 @@ public class ZonaRiesgoServiceIMP implements ZonaRiesgoService {
         zona.setFechaActualizacion(new Timestamp(System.currentTimeMillis()));
         return zonaRiesgoRepo.save(zona);
     }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<ZonaRiesgo> buscarCercanas(
+            Double latitud,
+            Double longitud,
+            Double distancia) {
+
+        if (latitud == null || longitud == null) {
+            throw new RuntimeException(
+                    "Las coordenadas son obligatorias");
+        }
+
+        if (distancia == null || distancia <= 0) {
+            distancia = 5000.0;
+        }
+
+        return zonaRiesgoRepo.buscarZonasCercanas(
+                latitud,
+                longitud,
+                distancia);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Double calcularDistancia(
+            Integer idZona,
+            Double latitud,
+            Double longitud) {
+
+        if (idZona == null) {
+            throw new RuntimeException(
+                    "El ID de la zona de riesgo es obligatorio");
+        }
+
+        if (latitud == null || longitud == null) {
+            throw new RuntimeException(
+                    "Las coordenadas son obligatorias");
+        }
+
+        if (!zonaRiesgoRepo.existsById(idZona)) {
+            throw new RuntimeException(
+                    "Zona de riesgo no encontrada");
+        }
+
+        Double distancia =
+        		zonaRiesgoRepo.calcularDistanciaZona(
+                        idZona,
+                        latitud,
+                        longitud);
+
+        if (distancia == null) {
+            throw new RuntimeException(
+                    "No fue posible calcular la distancia");
+        }
+
+        return distancia;
+    }
 }

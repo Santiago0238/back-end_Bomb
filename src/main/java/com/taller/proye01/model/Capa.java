@@ -29,8 +29,7 @@ public class Capa {
 	    @Column(name = "formato", length = 20)
 	    private String formato;
 
-	    @Column(name = "publico")
-	    private Boolean publico;
+	   
 
 	    @Column(name = "fecha_creacion")
 	    private Timestamp fechaCreacion;
@@ -43,5 +42,6 @@ public class Capa {
 	    @OneToMany(mappedBy = "capa")
 	    private List<CapaCaracteristica> caracteristicas;
 
+	    
 	   
 }

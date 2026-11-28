@@ -1,12 +1,18 @@
 package com.taller.proye01.controller;
 
+import java.util.HashMap;
 import java.util.List;
 import org.springframework.web.multipart.MultipartFile;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import java.util.Map;
 
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.server.ResponseStatusException;
+
+import com.taller.proye01.servicio.AuthService.SesionUsuario;
 
 import com.taller.proye01.DTO.RutaDTO;
 import com.taller.proye01.model.PuntoRuta;
@@ -32,13 +38,10 @@ public class RutaController {
 
     @GetMapping
     public List<Ruta> listarRutasCompletas() {
-       
-        List<Ruta> rutas = rutaRepo.findAll();
-        for (Ruta ruta : rutas) {
-            List<PuntoRuta> puntos = prutaRepo.findByRutaId(ruta.getId());
-            ruta.setPuntos(puntos);
-        }
-        return rutas;
+        // Los puntos no se serializan (@JsonIgnore): la línea y los puntos de
+        // interés se obtienen de /api/rutas/geojson. Antes aquí se consultaban
+        // todos los vértices de cada ruta sin usarlos.
+        return rutaRepo.findAll();
     }
     @PostMapping(
     	    value = "/importar/kml",
@@ -104,9 +107,19 @@ public class RutaController {
 
     @PostMapping
     public ResponseEntity<Map<String, Object>> registrarRuta(
-            @RequestBody Map<String, Object> payload) {
+            @RequestBody Map<String, Object> payload,
+            @AuthenticationPrincipal SesionUsuario sesion) {
 
-        return ResponseEntity.ok(rutaService.registrarRuta(payload));
+        // El autor de la ruta es siempre el usuario de la sesión (JWT),
+        // no un valor enviado por el cliente.
+        if (sesion == null || sesion.id() == null) {
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Debe iniciar sesión");
+        }
+
+        Map<String, Object> datos = new HashMap<>(payload);
+        datos.put("usuarioId", sesion.id());
+
+        return ResponseEntity.ok(rutaService.registrarRuta(datos));
     }
 
     @GetMapping(

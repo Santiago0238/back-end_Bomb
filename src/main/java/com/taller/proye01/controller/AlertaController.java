@@ -7,6 +7,10 @@ import java.util.Map;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
+import com.taller.proye01.DTO.AlertaRequestDTO;
+import com.taller.proye01.DTO.AlertaResponseDTO;
+import com.taller.proye01.DTO.ComunidadAlertaDTO;
+import com.taller.proye01.DTO.UsuarioAlertaDTO;
 import com.taller.proye01.model.Alerta;
 import com.taller.proye01.servicio.AlertaService;
 
@@ -21,57 +25,81 @@ public class AlertaController {
 		this.alertaService = alertaService;
 	}
 
-
 	@GetMapping
-	public ResponseEntity<List<Alerta>> listar() {
+	public ResponseEntity<List<AlertaResponseDTO>> listar() {
 
-		return ResponseEntity.ok(alertaService.listar());
+		List<AlertaResponseDTO> alertas = alertaService.listar()
+				.stream()
+				.map(this::convertirDTO)
+				.toList();
+
+		return ResponseEntity.ok(alertas);
 	}
-
 	
-	@GetMapping("/{id}")
-	public ResponseEntity<Alerta> obtenerPorId(@PathVariable Integer id) {
-
-		return ResponseEntity.ok(alertaService.obtenerPorId(id));
+	@DeleteMapping("/{id}")
+	public ResponseEntity<Void> eliminar(@PathVariable Integer id) {
+	    alertaService.eliminar(id);
+	    return ResponseEntity.noContent().build();
 	}
 
+	@GetMapping("/{id}")
+	public ResponseEntity<AlertaResponseDTO> obtenerPorId(@PathVariable Integer id) {
+
+		Alerta alerta = alertaService.obtenerPorId(id);
+
+		return ResponseEntity.ok(convertirDTO(alerta));
+	}
 
 	@GetMapping("/activas")
-	public ResponseEntity<List<Alerta>> listarActivas() {
+	public ResponseEntity<List<AlertaResponseDTO>> listarActivas() {
 
-		return ResponseEntity.ok(alertaService.listarActivas());
+		List<AlertaResponseDTO> alertas = alertaService.listarActivas()
+				.stream()
+				.map(this::convertirDTO)
+				.toList();
+
+		return ResponseEntity.ok(alertas);
 	}
-
 
 	@GetMapping("/historial")
-	public ResponseEntity<List<Alerta>> listarHistorial() {
+	public ResponseEntity<List<AlertaResponseDTO>> listarHistorial() {
 
-		return ResponseEntity.ok(alertaService.listarHistorial());
+		List<AlertaResponseDTO> alertas = alertaService.listarHistorial()
+				.stream()
+				.map(this::convertirDTO)
+				.toList();
+
+		return ResponseEntity.ok(alertas);
 	}
 
+	@PostMapping
+	public ResponseEntity<?> guardar(@RequestBody AlertaRequestDTO dto) {
 
-	@PostMapping({ "", "/guardar" })
-	public ResponseEntity<?> guardar(@RequestBody Alerta alerta) {
-	    Alerta guardada = alertaService.guardar(alerta);
-	    
-	    Map<String, Object> response = new HashMap<>();
-	    response.put("id", guardada.getId());
-	    response.put("estado", guardada.getEstado());
-	    response.put("mensaje", "Alerta guardada exitosamente");
-	    
-	    return ResponseEntity.ok(response);
+		Alerta guardada = alertaService.guardarDesdeDTO(dto);
+
+		Map<String, Object> response = new HashMap<>();
+
+		response.put("id", guardada.getId());
+		response.put("estado", guardada.getEstado());
+		response.put("mensaje", "Alerta guardada exitosamente");
+
+		return ResponseEntity.ok(response);
 	}
 
-	
 	@PutMapping("/{id}")
-	public ResponseEntity<Alerta> actualizar(@PathVariable Integer id, @RequestBody Alerta alerta) {
+	public ResponseEntity<AlertaResponseDTO> actualizar(
+			@PathVariable Integer id,
+			@RequestBody AlertaRequestDTO dto) {
 
-		return ResponseEntity.ok(alertaService.actualizar(id, alerta));
+		Alerta actualizada = alertaService.actualizarDesdeDTO(id, dto);
+
+		return ResponseEntity.ok(convertirDTO(actualizada));
 	}
 
-	
 	@PutMapping("/{id}/estado")
-	public ResponseEntity<Alerta> cambiarEstado(@PathVariable Integer id, @RequestBody Map<String, Object> payload) {
+	public ResponseEntity<AlertaResponseDTO> cambiarEstado(
+			@PathVariable Integer id,
+			@RequestBody Map<String, Object> payload) {
 
 		Object estadoObject = payload.get("estado");
 
@@ -79,44 +107,119 @@ public class AlertaController {
 			throw new RuntimeException("El campo estado es obligatorio");
 		}
 
-		String estado = estadoObject.toString();
+		Alerta actualizada = alertaService.cambiarEstado(
+				id,
+				estadoObject.toString()
+		);
 
-		return ResponseEntity.ok(alertaService.cambiarEstado(id, estado));
+		return ResponseEntity.ok(convertirDTO(actualizada));
 	}
 
+	@PutMapping("/{id}/publicar")
+	public ResponseEntity<?> publicar(@PathVariable Integer id) {
+
+		Alerta publicada = alertaService.publicar(id);
+
+		Map<String, Object> response = new HashMap<>();
+
+		response.put("id", publicada.getId());
+		response.put("estado", publicada.getEstado());
+		response.put("fechaPublicacion", publicada.getFechaPublicacion());
+		response.put("mensaje", "Alerta publicada exitosamente");
+
+		return ResponseEntity.ok(response);
+	}
 
 	@PutMapping("/{id}/cerrar")
-	public ResponseEntity<Alerta> cerrar(@PathVariable Integer id,
-			@RequestBody(required = false) Map<String, Object> payload) {
+	public ResponseEntity<?> cerrar(@PathVariable Integer id) {
 
-		return ResponseEntity.ok(alertaService.cerrar(id));
+		Alerta cerrada = alertaService.cerrar(id);
+
+		Map<String, Object> response = new HashMap<>();
+
+		response.put("id", cerrada.getId());
+		response.put("estado", cerrada.getEstado());
+		response.put("fechaCierre", cerrada.getFechaCierre());
+		response.put("mensaje", "Alerta cerrada exitosamente");
+
+		return ResponseEntity.ok(response);
 	}
 
-	@DeleteMapping("/{id}")
-	public ResponseEntity<String> eliminar(@PathVariable Integer id) {
-
-		alertaService.eliminar(id);
-
-		return ResponseEntity.ok("Alerta eliminada correctamente");
-	}
-
-	
 	@GetMapping("/buscar/severidad")
-	public ResponseEntity<List<Alerta>> buscarPorSeveridad(@RequestParam String severidad) {
+	public ResponseEntity<List<AlertaResponseDTO>> buscarPorSeveridad(
+			@RequestParam String severidad) {
 
-		return ResponseEntity.ok(alertaService.buscarPorSeveridad(severidad));
+		List<AlertaResponseDTO> alertas = alertaService.buscarPorSeveridad(severidad)
+				.stream()
+				.map(this::convertirDTO)
+				.toList();
+
+		return ResponseEntity.ok(alertas);
 	}
 
-	
 	@GetMapping("/buscar/estado")
-	public ResponseEntity<List<Alerta>> buscarPorEstado(@RequestParam String estado) {
+	public ResponseEntity<List<AlertaResponseDTO>> buscarPorEstado(
+			@RequestParam String estado) {
 
-		return ResponseEntity.ok(alertaService.buscarPorEstado(estado));
+		List<AlertaResponseDTO> alertas = alertaService.buscarPorEstado(estado)
+				.stream()
+				.map(this::convertirDTO)
+				.toList();
+
+		return ResponseEntity.ok(alertas);
 	}
 
 	@GetMapping("/buscar")
-	public ResponseEntity<List<Alerta>> buscarPorTexto(@RequestParam(required = false) String texto) {
+	public ResponseEntity<List<AlertaResponseDTO>> buscarPorTexto(
+			@RequestParam(required = false) String texto) {
 
-		return ResponseEntity.ok(alertaService.buscarPorTexto(texto));
+		List<AlertaResponseDTO> alertas = alertaService.buscarPorTexto(texto)
+				.stream()
+				.map(this::convertirDTO)
+				.toList();
+
+		return ResponseEntity.ok(alertas);
+	}
+
+	private AlertaResponseDTO convertirDTO(Alerta alerta) {
+
+		UsuarioAlertaDTO usuarioDTO = null;
+
+		if (alerta.getUsuario() != null) {
+
+			usuarioDTO = new UsuarioAlertaDTO(
+					alerta.getUsuario().getId(),
+					alerta.getUsuario().getNombre()
+			);
+		}
+
+		ComunidadAlertaDTO comunidadDTO = null;
+
+		
+
+		Double latitud = null;
+		Double longitud = null;
+
+		if (alerta.getPuntoUbicacion() != null) {
+
+			latitud = alerta.getPuntoUbicacion().getY();
+			longitud = alerta.getPuntoUbicacion().getX();
+		}
+
+		return new AlertaResponseDTO(
+				alerta.getId(),
+				usuarioDTO,
+				comunidadDTO,
+				alerta.getTipoIncendio(),
+				alerta.getNivel(),
+				alerta.getEstado(),
+				alerta.getDescripcion(),
+				alerta.getFechaEmision(),
+				alerta.getFechaActualizacion(),
+				alerta.getFechaPublicacion(),
+				alerta.getFechaCierre(),
+				latitud,
+				longitud
+		);
 	}
 }

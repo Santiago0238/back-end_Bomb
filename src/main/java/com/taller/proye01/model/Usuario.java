@@ -54,5 +54,8 @@ public class Usuario {
 	    private List<Alerta> alertas;
    
 
+	    @JsonIgnore
+	    @OneToMany(mappedBy = "usuario", cascade = CascadeType.ALL, orphanRemoval = true)
+	    private List<Notificacion> notificaciones;
     
 }

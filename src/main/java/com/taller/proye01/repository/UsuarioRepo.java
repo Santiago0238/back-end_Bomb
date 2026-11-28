@@ -29,7 +29,10 @@ public interface UsuarioRepo extends JpaRepository<Usuario, Integer> {
     List<Usuario> findByNombreContainingIgnoreCase(String nombre);
 
     List<Usuario> findByCorreoContainingIgnoreCase(String correo);
-
+    
+    List<Usuario> findByRolNombreIgnoreCaseAndActivoTrue(String nombreRol);
+    
+    List<Usuario> findByActivoTrue();
     List<Usuario> findByActivo(Boolean activo);
 
     @Query(value = "SELECT * FROM usuario WHERE id_rol = :idRol", nativeQuery = true)

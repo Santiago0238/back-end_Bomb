@@ -96,11 +96,8 @@ public class CapaServiceImp implements CapaService {
         Integer idTipoVegetacion = obtenerIntegerFlexible(itemMap, "idTipoVegetacion", "id_tipo_vegetacion");
         if (idTipoVegetacion != null && idTipoVegetacion > 0) {
             TipoVegetacion tipoVeg = entityManager.find(TipoVegetacion.class, idTipoVegetacion);
-            feature.setTipoVegetacion(tipoVeg);
-        } else {
-            feature.setTipoVegetacion(null);
+            
         }
-
         // B. Propiedades descriptivas (JSONB)
         Object propObj = itemMap.get("propiedades");
         if (propObj == null) {
@@ -263,7 +260,7 @@ public class CapaServiceImp implements CapaService {
         capaInfo.put("nombre", capa.getNombre());
         capaInfo.put("tipo", capa.getTipo());
         capaInfo.put("formato", capa.getFormato());
-        capaInfo.put("publico", capa.getPublico());
+        
 
         geojson.put("capa", capaInfo);
         geojson.put("features", features);
@@ -320,7 +317,7 @@ public class CapaServiceImp implements CapaService {
         capa.setFormato(obtenerString(payload, "formato"));
 
         Boolean publico = obtenerBoolean(payload, "publico");
-        capa.setPublico(publico != null ? publico : false);
+       
 
         Integer idUsuario = obtenerIntegerFlexible(payload, "idUsuario", "id_usuario", "usuarioId");
         if (idUsuario == null) {
@@ -348,7 +345,7 @@ public class CapaServiceImp implements CapaService {
         map.put("nombre", capa.getNombre());
         map.put("tipo", capa.getTipo());
         map.put("formato", capa.getFormato());
-        map.put("publico", capa.getPublico());
+        
         map.put("fechaCreacion", capa.getFechaCreacion());
 
         if (capa.getUsuario() != null) {
@@ -373,10 +370,7 @@ public class CapaServiceImp implements CapaService {
             properties.put("tipoCapa", feature.getCapa().getTipo());
         }
 
-        if (feature.getTipoVegetacion() != null) {
-            properties.put("idTipoVegetacion", feature.getTipoVegetacion().getId());
-            properties.put("tipoVegetacion", feature.getTipoVegetacion().getNombre());
-        }
+        
 
         properties.put("propiedades", convertirJsonStringAMap(feature.getPropiedades()));
         geojson.put("properties", properties);
@@ -461,16 +455,16 @@ public class CapaServiceImp implements CapaService {
         capa.setNombre(nombre.trim());
         capa.setTipo(tipo != null && !tipo.isBlank() ? tipo.trim().toUpperCase() : "GENERAL");
         capa.setFormato("KML");
-        capa.setPublico(publico != null ? publico : false);
+     
         capa.setUsuario(usuario);
         capa.setFechaCreacion(new Timestamp(System.currentTimeMillis()));
 
         Capa capaGuardada = capaRepo.save(capa);
 
         // 2. Extraer geometrías del KML
-        List<Geometry> geometrias = parsearGeometriasKml(archivoKml);
+        List<KmlLector.ElementoKml> geometrias = parsearGeometriasKml(archivoKml);
         if (geometrias.isEmpty()) {
-            throw new RuntimeException("No se encontraron etiquetas <coordinates> válidas en el archivo KML");
+            throw new RuntimeException("El archivo KML no contiene puntos, líneas ni polígonos válidos");
         }
 
         TipoVegetacion tipoVeg = null;
@@ -480,14 +474,17 @@ public class CapaServiceImp implements CapaService {
 
         // 3. Crear registros en capa_caracteristica
         int insertados = 0;
-        for (Geometry geom : geometrias) {
+        for (KmlLector.ElementoKml elemento : geometrias) {
             CapaCaracteristica feature = new CapaCaracteristica();
             feature.setCapa(capaGuardada);
-            feature.setTipoVegetacion(tipoVeg);
-            feature.setGeometria(geom);
 
-            // Armar JSON de propiedades descriptivas
+            feature.setGeometria(elemento.geometria());
+
+            // Armar JSON de propiedades descriptivas (nombre y fecha del Placemark)
             Map<String, Object> propMap = new LinkedHashMap<>();
+            if (elemento.nombre() != null) propMap.put("nombre", elemento.nombre());
+            if (elemento.fecha() != null) propMap.put("fecha", elemento.fecha());
+            if (elemento.descripcion() != null) propMap.put("descripcion_kml", elemento.descripcion());
             propMap.put("archivo_origen", archivoKml.getOriginalFilename());
             propMap.put("indice", insertados + 1);
             if (descripcion != null && !descripcion.isBlank()) {
@@ -510,57 +507,11 @@ public class CapaServiceImp implements CapaService {
         return respuesta;
     }
 
-    private List<Geometry> parsearGeometriasKml(MultipartFile file) {
-        List<Geometry> listaGeom = new ArrayList<>();
+    private List<KmlLector.ElementoKml> parsearGeometriasKml(MultipartFile file) {
         try (InputStream is = file.getInputStream()) {
-            DocumentBuilderFactory factory = DocumentBuilderFactory.newInstance();
-            factory.setNamespaceAware(true);
-            DocumentBuilder builder = factory.newDocumentBuilder();
-            Document doc = builder.parse(is);
-
-            NodeList coordsNodes = doc.getElementsByTagName("coordinates");
-            for (int i = 0; i < coordsNodes.getLength(); i++) {
-                String rawCoords = coordsNodes.item(i).getTextContent().trim();
-                if (rawCoords.isEmpty()) continue;
-
-                String[] tuplas = rawCoords.split("\\s+");
-                List<Coordinate> coords = new ArrayList<>();
-                for (String t : tuplas) {
-                    if (t.isBlank()) continue;
-                    String[] p = t.split(",");
-                    if (p.length >= 2) {
-                        double lon = Double.parseDouble(p[0].trim());
-                        double lat = Double.parseDouble(p[1].trim());
-                        coords.add(new Coordinate(lon, lat));
-                    }
-                }
-
-                if (coords.size() >= 3) {
-                    // Polígono: asegurar cierre
-                    Coordinate first = coords.get(0);
-                    Coordinate last = coords.get(coords.size() - 1);
-                    if (!first.equals2D(last)) {
-                        coords.add(new Coordinate(first.x, first.y));
-                    }
-                    LinearRing ring = geometryFactory.createLinearRing(coords.toArray(new Coordinate[0]));
-                    Geometry poly = geometryFactory.createPolygon(ring, null);
-                    poly.setSRID(4326);
-                    listaGeom.add(poly);
-                } else if (coords.size() == 2) {
-                    // Línea
-                    Geometry line = geometryFactory.createLineString(coords.toArray(new Coordinate[0]));
-                    line.setSRID(4326);
-                    listaGeom.add(line);
-                } else if (coords.size() == 1) {
-                    // Punto
-                    Geometry pt = geometryFactory.createPoint(coords.get(0));
-                    pt.setSRID(4326);
-                    listaGeom.add(pt);
-                }
-            }
+            return new KmlLector(geometryFactory).leer(is);
         } catch (Exception e) {
             throw new RuntimeException("Error al interpretar el KML: " + e.getMessage(), e);
         }
-        return listaGeom;
     }
 }

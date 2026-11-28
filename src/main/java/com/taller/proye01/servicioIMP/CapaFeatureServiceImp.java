@@ -172,10 +172,8 @@ public class CapaFeatureServiceImp implements CapaFeatureService {
                 throw new RuntimeException("Tipo de vegetación no encontrado");
             }
 
-            feature.setTipoVegetacion(tipoVegetacion);
-        } else {
-            feature.setTipoVegetacion(null);
-        }
+           
+        } 
 
         Object propiedadesObj = payload.get("propiedades");
 
@@ -229,13 +227,7 @@ public class CapaFeatureServiceImp implements CapaFeatureService {
             map.put("capa", null);
         }
 
-        if (feature.getTipoVegetacion() != null) {
-            map.put("idTipoVegetacion", feature.getTipoVegetacion().getId());
-            map.put("tipoVegetacion", feature.getTipoVegetacion().getNombre());
-        } else {
-            map.put("idTipoVegetacion", null);
-            map.put("tipoVegetacion", null);
-        }
+      
 
         map.put("propiedades", convertirJsonStringAMap(feature.getPropiedades()));
         map.put("geometria", GeoJsonGeometryHelper.convertirGeometryAGeoJson(feature.getGeometria()));
@@ -256,11 +248,7 @@ public class CapaFeatureServiceImp implements CapaFeatureService {
             properties.put("capa", feature.getCapa().getNombre());
         }
 
-        if (feature.getTipoVegetacion() != null) {
-            properties.put("idTipoVegetacion", feature.getTipoVegetacion().getId());
-            properties.put("tipoVegetacion", feature.getTipoVegetacion().getNombre());
-        }
-
+        
         properties.put("propiedades", convertirJsonStringAMap(feature.getPropiedades()));
 
         geojson.put("properties", properties);

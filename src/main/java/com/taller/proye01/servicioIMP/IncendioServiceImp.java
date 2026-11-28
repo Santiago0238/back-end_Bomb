@@ -108,9 +108,24 @@ public class IncendioServiceImp implements IncendioService {
             throw new RuntimeException("El estado del incendio es obligatorio");
         }
 
-        incendio.setEstado(estado.trim().toUpperCase());
+        aplicarEstado(incendio, estado);
 
-        if (estado.equalsIgnoreCase("CONTROLADO") || estado.equalsIgnoreCase("EXTINGUIDO")) {
+        Incendio actualizado = incendioRepository.save(incendio);
+
+        return convertirARespuesta(actualizado);
+    }
+
+    /**
+     * Única regla que relaciona el estado con las banderas activo / historico.
+     * Se usa al cambiar el estado y también al editar el incendio: antes la
+     * edición cambiaba solo el texto del estado, y un incendio CONTROLADO o
+     * EXTINGUIDO seguía como activo y nunca llegaba al histórico.
+     */
+    private void aplicarEstado(Incendio incendio, String estado) {
+        String normalizado = estado.trim().toUpperCase();
+        incendio.setEstado(normalizado);
+
+        if (normalizado.equals("CONTROLADO") || normalizado.equals("EXTINGUIDO")) {
             incendio.setActivo(false);
             incendio.setHistorico(true);
 
@@ -119,15 +134,11 @@ public class IncendioServiceImp implements IncendioService {
             }
         }
 
-        if (estado.equalsIgnoreCase("ACTIVO") || estado.equalsIgnoreCase("EN_CURSO")) {
+        if (normalizado.equals("ACTIVO") || normalizado.equals("EN_CURSO")) {
             incendio.setActivo(true);
             incendio.setHistorico(false);
             incendio.setFechaFin(null);
         }
-
-        Incendio actualizado = incendioRepository.save(incendio);
-
-        return convertirARespuesta(actualizado);
     }
 
     @Override
@@ -267,8 +278,8 @@ public class IncendioServiceImp implements IncendioService {
 
         String estado = obtenerString(payload, "estado");
 
-        if (estado != null) {
-            incendio.setEstado(estado.trim().toUpperCase());
+        if (estado != null && !estado.isBlank()) {
+            aplicarEstado(incendio, estado);
         }
 
         incendio.setCausa(obtenerString(payload, "causa"));

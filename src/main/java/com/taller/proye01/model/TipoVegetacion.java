@@ -33,9 +33,7 @@ public class TipoVegetacion {
     @Column(name = "descripcion", length = 50)
     private String descripcion;
 
-    @JsonIgnore
-    @OneToMany(mappedBy = "tipoVegetacion")
-    private List<CapaCaracteristica> capaCaracteristicas;
+  
 
     @JsonIgnore
     @OneToMany(mappedBy = "tipoVegetacion")

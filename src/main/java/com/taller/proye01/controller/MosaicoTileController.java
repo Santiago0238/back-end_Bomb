@@ -32,15 +32,20 @@ public class MosaicoTileController {
 	private final SentinelService sentinelService;
 	private final RestTemplate restTemplate;
 
-	// NUEVO ENDPOINT OFICIAL DE CDSE (Copernicus Data Space Ecosystem)
-	@Value("${sig.mosaicos.sentinelhub.instance-id:TU_NUEVO_INSTANCE_ID_DE_CDSE}")
+	
+	@Value("${sig.mosaicos.sentinelhub.instance-id}")
 	private String sentinelHubInstanceId;
 
-	@Value("${sig.mosaicos.sentinelhub.base-url:https://sh.dataspace.copernicus.eu/ogc/wms}")
+	@Value("${sig.mosaicos.sentinelhub.base-url}")
 	private String sentinelHubBaseUrl;
 
+	// Claves y URLs: ver application.properties (sig.mosaicos.*)
+	@Value("${sig.mosaicos.eox.base-url}")
+	private String eoxBaseUrl;
+
 	private static final int TAMANO_TESELA = 256;
-	private static final int DIAS_BUSQUEDA_SENTINEL = 7;
+	@Value("${sig.mosaicos.sentinelhub.dias-busqueda}")
+	private int diasBusquedaSentinel;
 
 	public MosaicoTileController(SentinelService sentinelService, RestTemplate restTemplate) {
 		this.sentinelService = sentinelService;
@@ -62,8 +67,8 @@ public class MosaicoTileController {
 			@RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate fecha) {
 
 		String capaNormalizada = capa.endsWith("_3857") ? capa : capa + "_3857";
-		String url = String.format("https://tiles.maps.eox.at/wmts/1.0.0/%s/default/GoogleMapsCompatible/%d/%d/%d.jpg",
-				capaNormalizada, z, y, x);
+		String url = String.format("%s/%s/default/GoogleMapsCompatible/%d/%d/%d.jpg",
+				eoxBaseUrl, capaNormalizada, z, y, x);
 
 		return proxyImagen(url, MediaType.IMAGE_JPEG, fecha);
 	}
@@ -83,7 +88,7 @@ public class MosaicoTileController {
 			return ResponseEntity.badRequest().build();
 		}
 
-		LocalDate fechaInicio = fechaConsulta.minusDays(DIAS_BUSQUEDA_SENTINEL);
+		LocalDate fechaInicio = fechaConsulta.minusDays(diasBusquedaSentinel);
 		String timeInicio = fechaInicio.format(DateTimeFormatter.ISO_DATE) + "T00:00:00Z";
 		String timeFin = fechaConsulta.format(DateTimeFormatter.ISO_DATE) + "T23:59:59Z";
 		String intervaloTiempo = timeInicio + "/" + timeFin;

@@ -1,6 +1,8 @@
 package com.taller.proye01.model;
 
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
 
@@ -17,12 +19,20 @@ public class Rol {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     @Column(name = "id")
-    Integer id;
+    private Integer id;
 
     @Column(name = "nombre", nullable = false, unique = true, length = 50)
-    String nombre;
+    private String nombre;
 
     @JsonIgnore
+    @ToString.Exclude
+    @EqualsAndHashCode.Exclude
     @OneToMany(mappedBy = "rol")
     private List<Usuario> usuarios;
+
+    @JsonIgnore
+    @ToString.Exclude
+    @EqualsAndHashCode.Exclude
+    @OneToMany(mappedBy = "rol", fetch = FetchType.LAZY)
+    private Set<RolModulo> rolModulos = new LinkedHashSet<>();
 }

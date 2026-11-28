@@ -20,5 +20,48 @@ public interface comunidadRepo extends JpaRepository<Comunidad, Integer> {
 		    """)
 		    List<Comunidad> filtrarPorNivelRiesgo(
 		            @Param("nivelRiesgo") String nivelRiesgo
-		    );    
+		    );
+	 
+	  @Query(
+		        value = """
+		            SELECT c.*
+		            FROM comunidad c
+		            WHERE c.ubicacion IS NOT NULL
+		            ORDER BY ST_DistanceSphere(
+		                c.ubicacion,
+		                ST_SetSRID(
+		                    ST_MakePoint(:longitud, :latitud),
+		                    4326
+		                )
+		            )
+		            LIMIT 1
+		        """,
+		        nativeQuery = true
+		    )
+		    List<Comunidad> buscarComunidadMasCercana(
+		            @Param("latitud") Double latitud,
+		            @Param("longitud") Double longitud
+		    );
+
+		    @Query(
+		        value = """
+		            SELECT ST_DistanceSphere(
+		                c.ubicacion,
+		                ST_SetSRID(
+		                    ST_MakePoint(:longitud, :latitud),
+		                    4326
+		                )
+		            )
+		            FROM comunidad c
+		            WHERE c.id = :idComunidad
+		        """,
+		        nativeQuery = true
+		    )
+		    Double calcularDistancia(
+		            @Param("idComunidad") Integer idComunidad,
+		            @Param("latitud") Double latitud,
+		            @Param("longitud") Double longitud
+		    );
+
+		    List<Comunidad> findByNombreContainingIgnoreCase(String nombre);
 }

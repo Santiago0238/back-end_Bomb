@@ -45,7 +45,5 @@ public class Comunidad {
     @JoinColumn(name = "id_zona_riesgo")
     private ZonaRiesgo zonaRiesgo;
 
-    @JsonIgnore
-    @OneToMany(mappedBy = "comunidad")
-    private List<IncendioComunidad> incendioComunidades;
+
 }

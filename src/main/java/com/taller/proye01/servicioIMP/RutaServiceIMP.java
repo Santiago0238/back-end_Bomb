@@ -116,13 +116,11 @@ public class RutaServiceIMP implements RutaService {
 
 			try {
 
-				List<PuntoRuta> puntosRuta = puntoRutaRepo.findByRutaIdOrderByOrdenAsc(rutaDto.getId());
+				// Solo waypoints con nombre: los vértices del recorrido ya van en la
+				// línea; publicarlos como puntos saturaba el mapa.
+				List<PuntoRuta> puntosRuta = puntoRutaRepo.findPuntosInteresByRutaId(rutaDto.getId());
 
 				for (PuntoRuta punto : puntosRuta) {
-
-					if (punto.getPunto() == null) {
-						continue;
-					}
 
 					// Feature independiente para cada punto
 					Map<String, Object> featurePunto = new HashMap<>();
@@ -142,11 +140,7 @@ public class RutaServiceIMP implements RutaService {
 
 					propPunto.put("ruta_nombre", rutaDto.getNombre());
 
-					propPunto.put("nombre",
-							punto.getNombre() != null && !punto.getNombre().isBlank() ? punto.getNombre()
-									: "Punto " + punto.getOrden());
-
-					propPunto.put("descripcion", punto.getDescripcion());
+					propPunto.put("nombre", punto.getNombre().trim());
 
 					propPunto.put("orden", punto.getOrden());
 
@@ -231,39 +225,32 @@ public class RutaServiceIMP implements RutaService {
 		@SuppressWarnings("unchecked")
 		List<Map<String, Object>> listaPuntosInteres = (List<Map<String, Object>>) payload.get("puntosInteres");
 
+		// Solo se guardan puntos de interés explícitos. Los vértices del recorrido
+		// (p. ej. cada lectura del seguimiento GPS) ya quedan en ruta_linea; no se
+		// duplican como puntos para no saturar el mapa.
 		if (listaPuntosInteres != null && !listaPuntosInteres.isEmpty()) {
-			// Si el cliente envía los puntos de interés parseados del KML
 			int orden = 1;
 			for (Map<String, Object> pDto : listaPuntosInteres) {
 				PuntoRuta puntoRuta = new PuntoRuta();
 				puntoRuta.setRuta(rutaGuardada);
-				puntoRuta.setOrden(orden++);
+				puntoRuta.setOrden(orden);
 
-				// Mapear nombre y descripción del punto de referencia
-				puntoRuta.setNombre((String) pDto.get("nombre"));
-				puntoRuta.setDescripcion((String) pDto.get("descripcion"));
+				Object nombrePunto = pDto.get("nombre");
+				puntoRuta.setNombre(nombrePunto != null && !nombrePunto.toString().isBlank()
+						? nombrePunto.toString().trim()
+						: "Punto de interés " + orden);
+				orden++;
 
-				double lon = Double.parseDouble(pDto.get("longitud").toString());
-				double lat = Double.parseDouble(pDto.get("latitud").toString());
-				double alt = pDto.get("elevacion") != null ? Double.parseDouble(pDto.get("elevacion").toString()) : 0.0;
+				double lon = numeroObligatorio(pDto.get("longitud"), "longitud", orden - 2);
+				double lat = numeroObligatorio(pDto.get("latitud"), "latitud", orden - 2);
+				// El GPS del navegador puede no reportar altitud (null): se usa 0.
+				double alt = numeroOpcional(pDto.get("elevacion"));
 
 				Point punto = geometryFactory.createPoint(new Coordinate(lon, lat, alt));
+				punto.setSRID(4326);
 				puntoRuta.setPunto(punto);
 				puntoRuta.setElevacion(alt);
-
-				puntoRutaRepo.save(puntoRuta);
-			}
-		} else {
-			// Fallback anterior: Si no hay puntos de interés específicos, guarda los
-			// vértices de la línea
-			for (int i = 0; i < coordinates.length; i++) {
-				PuntoRuta puntoRuta = new PuntoRuta();
-				puntoRuta.setRuta(rutaGuardada);
-				puntoRuta.setOrden(i + 1);
-
-				Point punto = geometryFactory.createPoint(coordinates[i]);
-				puntoRuta.setPunto(punto);
-				puntoRuta.setElevacion(coordinates[i].z);
+				puntoRuta.setTiempo(fechaOpcional(pDto.get("tiempo")));
 
 				puntoRutaRepo.save(puntoRuta);
 			}
@@ -305,11 +292,20 @@ public class RutaServiceIMP implements RutaService {
 	}
 
 	private Integer obtenerUsuarioId(Map<String, Object> payload) {
+
 		Object usuarioIdObj = payload.get("usuarioId");
+
 		if (usuarioIdObj == null) {
-			return 1;
+			throw new RuntimeException("Debe especificarse el usuario que registra la ruta");
 		}
-		return Integer.parseInt(usuarioIdObj.toString());
+
+		Integer usuarioId = Integer.parseInt(usuarioIdObj.toString());
+
+		if (usuarioId <= 0) {
+			throw new RuntimeException("ID de usuario inválido");
+		}
+
+		return usuarioId;
 	}
 
 	private Coordinate[] construirCoordenadas(List<List<Object>> listaCoords) {
@@ -318,14 +314,47 @@ public class RutaServiceIMP implements RutaService {
 		for (int i = 0; i < listaCoords.size(); i++) {
 			List<Object> puntoClave = listaCoords.get(i);
 
-			double lon = Double.parseDouble(puntoClave.get(0).toString());
-			double lat = Double.parseDouble(puntoClave.get(1).toString());
-			double alt = puntoClave.size() > 2 ? Double.parseDouble(puntoClave.get(2).toString()) : 0.0;
+			if (puntoClave == null || puntoClave.size() < 2) {
+				throw new IllegalArgumentException("La coordenada " + (i + 1) + " está incompleta");
+			}
+
+			double lon = numeroObligatorio(puntoClave.get(0), "longitud", i);
+			double lat = numeroObligatorio(puntoClave.get(1), "latitud", i);
+			// El GPS del navegador puede no reportar altitud (null): se usa 0.
+			double alt = puntoClave.size() > 2 ? numeroOpcional(puntoClave.get(2)) : 0.0;
 
 			coordinates[i] = new Coordinate(lon, lat, alt);
 		}
 
 		return coordinates;
+	}
+
+	private double numeroObligatorio(Object valor, String campo, int indice) {
+		if (valor == null) {
+			throw new IllegalArgumentException("La coordenada " + (indice + 1) + " no tiene " + campo);
+		}
+		double numero = Double.parseDouble(valor.toString());
+		if (!Double.isFinite(numero)) {
+			throw new IllegalArgumentException("La coordenada " + (indice + 1) + " tiene una " + campo + " inválida");
+		}
+		return numero;
+	}
+
+	// Fecha ISO-8601 del punto (p. ej. "2026-06-20T20:42:36.000Z" o con desfase
+	// "-04:00"). Si falta o no se reconoce, queda NULL.
+	private Timestamp fechaOpcional(Object valor) {
+		if (valor == null || valor.toString().isBlank()) return null;
+		try {
+			return Timestamp.from(OffsetDateTime.parse(valor.toString().trim()).toInstant());
+		} catch (Exception e) {
+			return null;
+		}
+	}
+
+	private double numeroOpcional(Object valor) {
+		if (valor == null) return 0.0;
+		double numero = Double.parseDouble(valor.toString());
+		return Double.isFinite(numero) ? numero : 0.0;
 	}
 
 	private BigDecimal calcularDistanciaKm(Coordinate[] coordinates) {
@@ -412,7 +441,7 @@ public class RutaServiceIMP implements RutaService {
 				+ "        </LineStyle>\n" + "      </Style>\n" + "      <LineString>\n"
 				+ "        <tessellate>1</tessellate>\n" + "        <altitudeMode>clampToGround</altitudeMode>\n"
 				+ "        <coordinates>\n" + coordenadasKml + "        </coordinates>\n" + "      </LineString>\n"
-				+ "    </Placemark>\n" + "  </Document>\n" + "</kml>";
+				+ "    </Placemark>\n" + placemarksPuntosInteres(id) + "  </Document>\n" + "</kml>";
 
 		byte[] archivo = kml.getBytes(StandardCharsets.UTF_8);
 
@@ -438,14 +467,22 @@ public class RutaServiceIMP implements RutaService {
 
 		try {
 
-			// =========================================================
-			// 1. PARSEAR KML
-			// =========================================================
-
 			DocumentBuilderFactory dbFactory = DocumentBuilderFactory.newInstance();
 
-			// Soporte para KML con namespaces
 			dbFactory.setNamespaceAware(true);
+
+			// Seguridad XML: prevenir XXE
+			dbFactory.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
+
+			dbFactory.setFeature("http://xml.org/sax/features/external-general-entities", false);
+
+			dbFactory.setFeature("http://xml.org/sax/features/external-parameter-entities", false);
+
+			dbFactory.setFeature("http://apache.org/xml/features/nonvalidating/load-external-dtd", false);
+
+			dbFactory.setXIncludeAware(false);
+
+			dbFactory.setExpandEntityReferences(false);
 
 			DocumentBuilder dBuilder = dbFactory.newDocumentBuilder();
 
@@ -453,13 +490,13 @@ public class RutaServiceIMP implements RutaService {
 
 			doc.getDocumentElement().normalize();
 
-			// =========================================================
-			// 2. CREAR RUTA
-			// =========================================================
-
 			Ruta ruta = new Ruta();
 
-			ruta.setUsuarioId(usuarioId != null ? usuarioId : 1);
+			if (usuarioId == null || usuarioId <= 0) {
+				throw new RuntimeException("No se ha proporcionado un usuario válido para la ruta");
+			}
+
+			ruta.setUsuarioId(usuarioId);
 
 			ruta.setNombre(nombreRuta != null && !nombreRuta.isBlank() ? nombreRuta.trim() : "Ruta KML");
 
@@ -467,17 +504,9 @@ public class RutaServiceIMP implements RutaService {
 
 			ruta.setFechaCreacion(new Timestamp(System.currentTimeMillis()));
 
-			// =========================================================
-			// 3. LISTA EXCLUSIVA DE WAYPOINTS REALES
-			// =========================================================
-
 			List<PuntoRuta> puntosInteres = new ArrayList<>();
 
 			Coordinate[] coordsLinea = null;
-
-			// =========================================================
-			// 4. BUSCAR PLACEMARKS
-			// =========================================================
 
 			NodeList placemarkList = doc.getElementsByTagNameNS("*", "Placemark");
 
@@ -492,15 +521,7 @@ public class RutaServiceIMP implements RutaService {
 
 				Element placemark = (Element) node;
 
-				// =====================================================
-				// NOMBRE DEL PLACEMARK
-				// =====================================================
-
 				String nombrePlacemark = obtenerTextoElementoDirecto(placemark, "name");
-
-				// =====================================================
-				// 5. VERIFICAR SI ES UN POINT REAL
-				// =====================================================
 
 				Element pointElement = obtenerPrimerElementoDirecto(placemark, "Point");
 
@@ -513,7 +534,6 @@ public class RutaServiceIMP implements RutaService {
 						continue;
 					}
 
-					// Un Point debería contener una sola coordenada
 					String coordenada = coordsStr.trim().split("\\s+")[0];
 
 					String[] partes = coordenada.split(",");
@@ -533,17 +553,12 @@ public class RutaServiceIMP implements RutaService {
 						alt = Double.parseDouble(partes[2].trim());
 					}
 
-					// ================================================
-					// CREAR SOLAMENTE EL WAYPOINT REAL
-					// ================================================
-
 					PuntoRuta puntoRuta = new PuntoRuta();
 
 					puntoRuta.setRuta(ruta);
 
 					puntoRuta.setOrden(puntosInteres.size() + 1);
 
-					// Mantener nombre original del KML
 					if (nombrePlacemark != null && !nombrePlacemark.isBlank()) {
 
 						puntoRuta.setNombre(nombrePlacemark.trim());
@@ -553,10 +568,6 @@ public class RutaServiceIMP implements RutaService {
 						puntoRuta.setNombre("Punto de interés " + (puntosInteres.size() + 1));
 					}
 
-					// ================================================
-					// GEOMETRÍA
-					// ================================================
-
 					Point punto = geometryFactory.createPoint(new Coordinate(lon, lat, alt));
 
 					punto.setSRID(4326);
@@ -565,20 +576,11 @@ public class RutaServiceIMP implements RutaService {
 
 					puntoRuta.setElevacion(alt);
 
-					// ================================================
-					// DESCRIPCIÓN
-					// ================================================
-
 					String descripcionPunto = obtenerTextoElementoDirecto(placemark, "description");
 
 					if (descripcionPunto != null && !descripcionPunto.isBlank()) {
 
-						puntoRuta.setDescripcion(descripcionPunto.trim());
 					}
-
-					// ================================================
-					// TIMESTAMP DEL WAYPOINT
-					// ================================================
 
 					String fechaKml = obtenerTextoElementoDescendiente(placemark, "when");
 
@@ -597,22 +599,10 @@ public class RutaServiceIMP implements RutaService {
 						}
 					}
 
-					// ================================================
-					// ESTE ES UN WAYPOINT REAL
-					// ================================================
-
 					puntosInteres.add(puntoRuta);
-
-					// MUY IMPORTANTE:
-					// Ya procesamos este Placemark como Point.
-					// No se utilizará como LineString.
 
 					continue;
 				}
-
-				// =====================================================
-				// 6. VERIFICAR SI ES EL LINESTRING DE LA RUTA
-				// =====================================================
 
 				Element lineElement = obtenerPrimerElementoDirecto(placemark, "LineString");
 
@@ -670,10 +660,6 @@ public class RutaServiceIMP implements RutaService {
 				}
 			}
 
-			// =========================================================
-			// 7. CREAR LINESTRING
-			// =========================================================
-
 			if (coordsLinea == null || coordsLinea.length < 2) {
 
 				throw new RuntimeException("El KML no contiene un LineString válido.");
@@ -687,26 +673,34 @@ public class RutaServiceIMP implements RutaService {
 
 			ruta.setDistanciaKm(calcularDistanciaKm(coordsLinea));
 
-			// =========================================================
-			// 8. GUARDAR RUTA
-			// =========================================================
-
 			Ruta rutaGuardada = rutaRepo.save(ruta);
 
-			// =========================================================
-			// 9. GUARDAR SOLAMENTE LOS WAYPOINTS REALES
-			// =========================================================
+// Los vértices del LineString quedan en ruta_linea; solo los Placemark
+// <Point> del KML se guardan como puntos de interés.
+
+			int orden = 1;
+
+// =====================================================
+// 2. GUARDAR LOS PUNTOS DE INTERÉS DEL KML
+// =====================================================
+
+			int puntosInteresGuardados = 0;
 
 			for (PuntoRuta puntoInteres : puntosInteres) {
 
 				puntoInteres.setRuta(rutaGuardada);
 
+				// Orden propio de los puntos de interés (1..n)
+				puntoInteres.setOrden(orden++);
+
 				puntoRutaRepo.save(puntoInteres);
+
+				puntosInteresGuardados++;
 			}
 
-			// =========================================================
-			// 10. RESPUESTA
-			// =========================================================
+// =====================================================
+// 3. RESPUESTA
+// =====================================================
 
 			Map<String, Object> respuesta = new HashMap<>();
 
@@ -716,9 +710,12 @@ public class RutaServiceIMP implements RutaService {
 
 			respuesta.put("nombre", rutaGuardada.getNombre());
 
-			respuesta.put("puntosInteresRegistrados", puntosInteres.size());
-
 			respuesta.put("verticesLinea", coordsLinea.length);
+
+
+			respuesta.put("puntosInteresRegistrados", puntosInteresGuardados);
+
+			respuesta.put("totalPuntosGuardados", puntosInteresGuardados);
 
 			return respuesta;
 
@@ -728,7 +725,26 @@ public class RutaServiceIMP implements RutaService {
 		}
 	}
 
-	// Método auxiliar seguro para leer etiquetas XML
+	// Puntos de interés como Placemark <Point>, para que al volver a importar el
+	// KML se conserven (y no los vértices del recorrido).
+	private String placemarksPuntosInteres(Integer rutaId) {
+		StringBuilder kml = new StringBuilder();
+		for (PuntoRuta punto : puntoRutaRepo.findPuntosInteresByRutaId(rutaId)) {
+			Point geom = punto.getPunto();
+			double altitud = punto.getElevacion() != null ? punto.getElevacion() : 0.0;
+			kml.append("    <Placemark>\n")
+					.append("      <name>").append(escaparXml(punto.getNombre())).append("</name>\n");
+			if (punto.getTiempo() != null) {
+				kml.append("      <TimeStamp><when>").append(punto.getTiempo().toInstant())
+						.append("</when></TimeStamp>\n");
+			}
+			kml.append("      <Point><coordinates>").append(geom.getX()).append(",").append(geom.getY())
+					.append(",").append(altitud).append("</coordinates></Point>\n")
+					.append("    </Placemark>\n");
+		}
+		return kml.toString();
+	}
+
 	private String obtenerTextoElemento(Element parent, String tagName) {
 		NodeList list = parent.getElementsByTagName(tagName);
 		if (list.getLength() > 0) {
@@ -745,95 +761,61 @@ public class RutaServiceIMP implements RutaService {
 		return texto.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;")
 				.replace("'", "&apos;");
 	}
-	
-	private Element obtenerPrimerElementoDirecto(
-	        Element parent,
-	        String nombre) {
 
-	    NodeList hijos =
-	            parent.getChildNodes();
+	private Element obtenerPrimerElementoDirecto(Element parent, String nombre) {
 
-	    for (int i = 0;
-	         i < hijos.getLength();
-	         i++) {
+		NodeList hijos = parent.getChildNodes();
 
-	        Node nodo =
-	                hijos.item(i);
+		for (int i = 0; i < hijos.getLength(); i++) {
 
-	        if (nodo.getNodeType()
-	                != Node.ELEMENT_NODE) {
+			Node nodo = hijos.item(i);
 
-	            continue;
-	        }
+			if (nodo.getNodeType() != Node.ELEMENT_NODE) {
 
-	        String localName =
-	                nodo.getLocalName();
+				continue;
+			}
 
-	        String nodeName =
-	                nodo.getNodeName();
+			String localName = nodo.getLocalName();
 
-	        if (nombre.equals(localName)
-	                || nombre.equals(nodeName)
-	                || nodeName.endsWith(
-	                        ":" + nombre
-	                )) {
+			String nodeName = nodo.getNodeName();
 
-	            return (Element) nodo;
-	        }
-	    }
+			if (nombre.equals(localName) || nombre.equals(nodeName) || nodeName.endsWith(":" + nombre)) {
 
-	    return null;
+				return (Element) nodo;
+			}
+		}
+
+		return null;
 	}
-	private String obtenerTextoElementoDirecto(
-	        Element parent,
-	        String nombre) {
 
-	    Element elemento =
-	            obtenerPrimerElementoDirecto(
-	                    parent,
-	                    nombre
-	            );
+	private String obtenerTextoElementoDirecto(Element parent, String nombre) {
 
-	    if (elemento == null) {
-	        return null;
-	    }
+		Element elemento = obtenerPrimerElementoDirecto(parent, nombre);
 
-	    String texto =
-	            elemento.getTextContent();
+		if (elemento == null) {
+			return null;
+		}
 
-	    return texto != null
-	            ? texto.trim()
-	            : null;
+		String texto = elemento.getTextContent();
+
+		return texto != null ? texto.trim() : null;
 	}
-	
-	private String obtenerTextoElementoDescendiente(
-	        Element parent,
-	        String nombre) {
 
-	    NodeList elementos =
-	            parent.getElementsByTagNameNS(
-	                    "*",
-	                    nombre
-	            );
+	private String obtenerTextoElementoDescendiente(Element parent, String nombre) {
 
-	    if (elementos.getLength() == 0) {
+		NodeList elementos = parent.getElementsByTagNameNS("*", nombre);
 
-	        elementos =
-	                parent.getElementsByTagName(
-	                        nombre
-	                );
-	    }
+		if (elementos.getLength() == 0) {
 
-	    if (elementos.getLength() == 0) {
-	        return null;
-	    }
+			elementos = parent.getElementsByTagName(nombre);
+		}
 
-	    String texto =
-	            elementos.item(0)
-	                    .getTextContent();
+		if (elementos.getLength() == 0) {
+			return null;
+		}
 
-	    return texto != null
-	            ? texto.trim()
-	            : null;
+		String texto = elementos.item(0).getTextContent();
+
+		return texto != null ? texto.trim() : null;
 	}
 }

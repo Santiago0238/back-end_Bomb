@@ -124,4 +124,30 @@ public class ZonaRiesgoController {
 	}
 	
 	
+	@GetMapping("/cercanas")
+	public ResponseEntity<List<ZonaRiesgo>> buscarCercanas(
+	        @RequestParam Double latitud,
+	        @RequestParam Double longitud,
+	        @RequestParam(required = false) Double distancia) {
+
+	    return ResponseEntity.ok(
+	            zonaRiesgoService.buscarCercanas(
+	                    latitud,
+	                    longitud,
+	                    distancia));
+	}
+
+	@GetMapping("/{id}/distancia")
+	public ResponseEntity<Double> calcularDistancia(
+	        @PathVariable Integer id,
+	        @RequestParam Double latitud,
+	        @RequestParam Double longitud) {
+
+	    return ResponseEntity.ok(
+	            zonaRiesgoService.calcularDistancia(
+	                    id,
+	                    latitud,
+	                    longitud));
+	}
+	
 }

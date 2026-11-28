@@ -25,15 +25,13 @@ public class CapaCaracteristica {
 	    @JsonIgnoreProperties({"hibernateLazyInitializer", "handler"})
 	    private Capa capa;
 
-	    @ManyToOne(fetch = FetchType.LAZY)
-	    @JoinColumn(name = "id_tipo_vegetacion")
-	    @JsonIgnoreProperties({"hibernateLazyInitializer", "handler"})
-	    private TipoVegetacion tipoVegetacion;
-
+	    
 	    @JdbcTypeCode(SqlTypes.JSON)
 	    @Column(name = "propiedades", columnDefinition = "jsonb")
 	    private String propiedades;
 
 	    @Column(name = "geometria", columnDefinition = "geometry(Geometry,4326)")
 	    private Geometry geometria;
+	    
+	   
 }

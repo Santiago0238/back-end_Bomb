@@ -1,22 +1,22 @@
 package com.taller.proye01.security;
 
-
-
-
 import java.io.IOException;
 import java.util.List;
-import java.util.stream.Collectors;
+import java.util.Map;
 
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.filter.OncePerRequestFilter;
+import org.springframework.web.server.ResponseStatusException;
 
-import io.jsonwebtoken.Claims;
-import io.jsonwebtoken.ExpiredJwtException;
-import io.jsonwebtoken.Jwts;
-import io.jsonwebtoken.MalformedJwtException;
-import io.jsonwebtoken.UnsupportedJwtException;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.taller.proye01.servicio.AuthService;
+import com.taller.proye01.servicio.AuthService.SesionUsuario;
+
+import io.jsonwebtoken.JwtException;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -24,64 +24,104 @@ import jakarta.servlet.http.HttpServletResponse;
 
 public class JWTAuthorizationFilter extends OncePerRequestFilter {
 
-	private final String HEADER = "Authorization";
-	private final String PREFIX = "Bearer ";
-		
-	private String SECRET;
-	
-	public JWTAuthorizationFilter(String sECRET) {
-		super();
-		SECRET = sECRET;
-	}
-	
-	@Override
-	protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain) throws ServletException, IOException {
-		try {
-			if (checkJWTToken(request, response)) {
-				Claims claims = validateToken(request);
-				if (claims.get("authorities") != null) {
-					setUpSpringAuthentication(claims);
-				} else {
-					SecurityContextHolder.clearContext();
-				}
-			}
-			chain.doFilter(request, response);
-		} catch (ExpiredJwtException | UnsupportedJwtException | MalformedJwtException e) {
-			response.setStatus(HttpServletResponse.SC_FORBIDDEN);
-			((HttpServletResponse) response).sendError(HttpServletResponse.SC_FORBIDDEN, e.getMessage());
-			return;
-		}
-	}	
-	
-	
+    private final JwtService jwtService;
+    private final AuthService authService;
+    private final ObjectMapper objectMapper;
 
-	private Claims validateToken(HttpServletRequest request) {
-		
-		String jwtToken = request.getHeader(HEADER).replace(PREFIX, "");
-		return Jwts.parser().setSigningKey(this.SECRET.getBytes()).parseClaimsJws(jwtToken).getBody();
-	}
+    public JWTAuthorizationFilter(
+            JwtService jwtService,
+            AuthService authService,
+            ObjectMapper objectMapper) {
 
-	/**
-	 * Authentication method in Spring flow
-	 * 
-	 * @param claims
-	 */
-	private void setUpSpringAuthentication(Claims claims) {
-		@SuppressWarnings("unchecked")
-		List<String> authorities = (List<String>) claims.get("authorities");
+        this.jwtService = jwtService;
+        this.authService = authService;
+        this.objectMapper = objectMapper;
+    }
 
-		UsernamePasswordAuthenticationToken auth = new UsernamePasswordAuthenticationToken(claims.getSubject(), null,
-				authorities.stream().map(SimpleGrantedAuthority::new).collect(Collectors.toList()));
-		SecurityContextHolder.getContext().setAuthentication(auth);
-	}
+    @Override
+    protected boolean shouldNotFilter(HttpServletRequest request) {
+        return "OPTIONS".equalsIgnoreCase(request.getMethod())
+                || (
+                    "POST".equalsIgnoreCase(request.getMethod())
+                    && "/api/auth/login".equals(request.getServletPath())
+                );
+    }
 
-	private boolean checkJWTToken(HttpServletRequest request, HttpServletResponse res) {
-		String authenticationHeader = request.getHeader(HEADER);
-		if (authenticationHeader == null || !authenticationHeader.startsWith(PREFIX))
-			return false;
-		return true;
-	}
+    @Override
+    protected void doFilterInternal(
+            HttpServletRequest request,
+            HttpServletResponse response,
+            FilterChain chain) throws ServletException, IOException {
 
+        String header = request.getHeader(HttpHeaders.AUTHORIZATION);
+
+        if (header == null) {
+            chain.doFilter(request, response);
+            return;
+        }
+
+        if (!header.regionMatches(true, 0, "Bearer ", 0, 7)) {
+            responderUnauthorized(response);
+            return;
+        }
+
+        String token = header.substring(7).trim();
+
+        try {
+            Integer usuarioId = jwtService.obtenerUsuarioId(token);
+            SesionUsuario usuario = authService.cargarSesion(usuarioId);
+
+            List<SimpleGrantedAuthority> authorities =
+                    usuario.codigosModulos()
+                        .stream()
+                        .map(SimpleGrantedAuthority::new)
+                        .toList();
+
+            var authentication =
+                    new UsernamePasswordAuthenticationToken(
+                        usuario,
+                        null,
+                        authorities
+                    );
+
+            var context = SecurityContextHolder.createEmptyContext();
+            context.setAuthentication(authentication);
+            SecurityContextHolder.setContext(context);
+
+        } catch (JwtException | IllegalArgumentException ex) {
+            responderUnauthorized(response);
+            return;
+
+        } catch (ResponseStatusException ex) {
+            if (ex.getStatusCode().value() != 401) {
+                throw ex;
+            }
+
+            responderUnauthorized(response);
+            return;
+        }
+
+        // Fuera del try: no confundir errores del controlador
+        // con errores de validación del token.
+        chain.doFilter(request, response);
+    }
+
+    private void responderUnauthorized(
+            HttpServletResponse response) throws IOException {
+
+        SecurityContextHolder.clearContext();
+
+        response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
+        response.setHeader(HttpHeaders.WWW_AUTHENTICATE, "Bearer");
+        response.setContentType(MediaType.APPLICATION_JSON_VALUE);
+        response.setCharacterEncoding("UTF-8");
+
+        objectMapper.writeValue(
+            response.getWriter(),
+            Map.of(
+                "status", 401,
+                "mensaje", "Token inválido, vencido o sesión no válida"
+            )
+        );
+    }
 }
-
-

@@ -54,8 +54,9 @@ public class GlobalExceptionHAndler {
 		erro.setError("Error , Base de datos no encontrada ");
 		erro.setStatus(HttpStatus.INTERNAL_SERVER_ERROR.value());
 		erro.setDate(new Date());
-		
-		return ResponseEntity.badRequest().body(erro);	
+
+		// Código HTTP coherente con el "status" del cuerpo (antes respondía 400).
+		return ResponseEntity.internalServerError().body(erro);
 	}
 	
 

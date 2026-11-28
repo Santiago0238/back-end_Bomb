@@ -1,5 +1,7 @@
 package com.taller.proye01.servicioIMP;
 
+import org.springframework.beans.factory.annotation.Value;
+
 import java.math.BigDecimal;
 import java.sql.Timestamp;
 import java.time.LocalDate;
@@ -28,7 +30,6 @@ import com.taller.proye01.model.Incendio;
 import com.taller.proye01.repository.FocoCalorRepo;
 import com.taller.proye01.repository.IncendioRepo;
 import com.taller.proye01.servicio.FocoCalorService;
-//https://firms.modaps.eosdis.nasa.gov/api/area/csv/351afcf9b97b65f2f1d91c4258131f2d/VIIRS_NOAA21_NRT/-65.5,-22.0,-64.5,-21.0/1
 
 @Service
 public class FocoCalorServiceImp implements FocoCalorService {
@@ -39,15 +40,18 @@ public class FocoCalorServiceImp implements FocoCalorService {
 	    private final GeometryFactory geometryFactory =
 	            new GeometryFactory(new PrecisionModel(), 4326);
 
-	    private static final String MAP_KEY = "351afcf9b97b65f2f1d91c4258131f2d";
-	    private static final String AREA_SAMA = "-65.5,-22.0,-64.5,-21.0";
+	    // Clave, URL y área de NASA FIRMS: ver application.properties (sig.firms.*)
+	    @Value("${sig.firms.map-key}")
+	    private String firmsMapKey;
 
-	    private static final String[] PRODUCTOS_NASA = {
-	            "VIIRS_SNPP_NRT",
-	            "VIIRS_NOAA20_NRT",
-	            "VIIRS_NOAA21_NRT",
-	            "MODIS_NRT"
-	    };
+	    @Value("${sig.firms.base-url}")
+	    private String firmsBaseUrl;
+
+	    @Value("${sig.firms.area}")
+	    private String areaSama;
+
+	    @Value("${sig.firms.productos}")
+	    private String[] PRODUCTOS_NASA;
 
 	    public FocoCalorServiceImp(
 	            FocoCalorRepo focoCalorRepository,
@@ -334,12 +338,12 @@ public class FocoCalorServiceImp implements FocoCalorService {
 	    }
 
 	    private String construirUrlNasa(String producto, Integer dias) {
-	        return "https://firms.modaps.eosdis.nasa.gov/api/area/csv/"
-	                + MAP_KEY
+	        return firmsBaseUrl + "/"
+	                + firmsMapKey
 	                + "/"
 	                + producto
 	                + "/"
-	                + AREA_SAMA
+	                + areaSama
 	                + "/"
 	                + dias;
 	    }
@@ -450,7 +454,8 @@ public class FocoCalorServiceImp implements FocoCalorService {
 	    }
 
 	    private static final ZoneId ZONA_UTC = ZoneId.of("UTC");
-	    private static final ZoneId ZONA_BOLIVIA = ZoneId.of("America/La_Paz"); // GMT-04:00
+	    @Value("${sig.zona-horaria}")
+	    private ZoneId ZONA_BOLIVIA;
 
 	    private Timestamp convertirFechaNasa(String fecha, String hora) {
 	        if (fecha == null || fecha.isBlank()) {
@@ -639,12 +644,8 @@ public class FocoCalorServiceImp implements FocoCalorService {
 	    ) {
 	    }
 	    
-	    private static final String[] PRODUCTOS_NASA_SP = {
-	            "VIIRS_SNPP_SP",
-	            "VIIRS_NOAA20_SP",
-	            "VIIRS_NOAA21_NRT", // NOAA-21 usa NRT mientras esté en transición
-	            "MODIS_SP"
-	    };
+	    @Value("${sig.firms.productos-historicos}")
+	    private String[] PRODUCTOS_NASA_SP;
 	    
 
 	    @Override
@@ -703,10 +704,10 @@ public class FocoCalorServiceImp implements FocoCalorService {
 	        return registros;
 	    }
 	    private String construirUrlNasaPorFecha(String producto, Integer dias, LocalDate fecha) {
-	        String urlBase = "https://firms.modaps.eosdis.nasa.gov/api/area/csv/"
-	                + MAP_KEY + "/"
+	        String urlBase = firmsBaseUrl + "/"
+	                + firmsMapKey + "/"
 	                + producto + "/"
-	                + AREA_SAMA + "/"
+	                + areaSama + "/"
 	                + dias;
 
 	        if (fecha != null) {

@@ -90,15 +90,6 @@ public class Incendio {
     @OneToMany(mappedBy = "incendio")
     private List<FocoCalor> focosCalor;
 
-    @JsonIgnore
-    @OneToMany(mappedBy = "incendio")
-    private List<Alerta> alertas;
-
-  
-
-    @JsonIgnore
-    @OneToMany(mappedBy = "incendio")
-    private List<IncendioComunidad> incendioComunidades;
 
    
 }

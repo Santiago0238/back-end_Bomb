@@ -31,10 +31,14 @@ public interface IncendioRepo extends JpaRepository<Incendio, Integer> {
 	@Query(" SELECT i FROM Incendio i LEFT JOIN FETCH i.zonaRiesgo zr ORDER BY i.fechaRegistro DESC")
 	List<Incendio> listarConZonaRiesgo();
 
-	@Query(" SELECT i FROM Incendio i LEFT JOIN FETCH i.zonaRiesgo zr  WHERE i.activo = true  ORDER BY i.fechaInicio DESC	")
+	// También se considera el estado: los registros antiguos cerrados desde la
+	// edición quedaron con estado CONTROLADO/EXTINGUIDO pero activo = true.
+	@Query(" SELECT i FROM Incendio i LEFT JOIN FETCH i.zonaRiesgo zr  WHERE i.activo = true"
+			+ " AND UPPER(COALESCE(i.estado, '')) NOT IN ('CONTROLADO', 'EXTINGUIDO')  ORDER BY i.fechaInicio DESC")
 	List<Incendio> listarActivos();
 
-	@Query(" SELECT i  FROM Incendio i LEFT JOIN FETCH i.zonaRiesgo zr  WHERE i.historico = true   ORDER BY i.fechaInicio DESC")
+	@Query(" SELECT i  FROM Incendio i LEFT JOIN FETCH i.zonaRiesgo zr  WHERE i.historico = true"
+			+ " OR UPPER(COALESCE(i.estado, '')) IN ('CONTROLADO', 'EXTINGUIDO')  ORDER BY i.fechaInicio DESC")
 	List<Incendio> listarHistorial();
 
 	@Query("""

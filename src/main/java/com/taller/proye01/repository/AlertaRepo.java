@@ -14,26 +14,31 @@ public interface AlertaRepo extends JpaRepository<Alerta, Integer> {
 
 	List<Alerta> findByEstadoIgnoreCase(String estado);
 
-	
 	List<Alerta> findByNivelIgnoreCase(String nivel);
 
-	
 	@Query("""
 			    SELECT a
 			    FROM Alerta a
-			    WHERE LOWER(a.descripcion) LIKE LOWER(CONCAT('%', :texto, '%'))
+			    WHERE LOWER(a.descripcion)
+			        LIKE LOWER(CONCAT('%', :texto, '%'))
+			    OR LOWER(a.tipoIncendio)
+			        LIKE LOWER(CONCAT('%', :texto, '%'))
+			    ORDER BY a.fechaEmision DESC
 			""")
 	List<Alerta> buscarPorTexto(@Param("texto") String texto);
 
-	
-	@Query(" SELECT a  FROM Alerta a	    WHERE LOWER(a.estado) = LOWER('CERRADA')	    ORDER BY a.fechaCierre DESC	")
+	@Query("""
+			    SELECT a
+			    FROM Alerta a
+			    WHERE LOWER(a.estado) = 'cerrada'
+			    ORDER BY a.fechaCierre DESC
+			""")
 	List<Alerta> listarHistorial();
-
 
 	@Query("""
 			    SELECT a
 			    FROM Alerta a
-			    WHERE LOWER(a.estado) = LOWER('ACTIVA')
+			    WHERE LOWER(a.estado) = 'activa'
 			    ORDER BY a.fechaEmision DESC
 			""")
 	List<Alerta> listarActivas();

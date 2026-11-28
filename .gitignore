@@ -31,3 +31,6 @@ build/
 
 ### VS Code ###
 .vscode/
+
+### Migración a Supabase (volcados con datos reales) ###
+scripts/salida/

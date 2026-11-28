@@ -1,0 +1,35 @@
+# Blueprint de Render: New + > Blueprint > elegir este repositorio.
+# Las variables con "sync: false" se piden en el panel al crear el servicio
+# (no se guardan en GitHub).
+services:
+  - type: web
+    name: sig-sama-backend
+    runtime: docker
+    plan: free
+    # Misma región que Supabase "East US (North Virginia)": consultas más rápidas.
+    region: virginia
+    dockerfilePath: ./Dockerfile
+    autoDeploy: true
+    envVars:
+      # Supabase > Connect > Session pooler (IPv4). Formato JDBC:
+      # jdbc:postgresql://aws-0-<region>.pooler.supabase.com:5432/postgres?sslmode=require
+      - key: DB_URL
+        sync: false
+      # Usuario del pooler: postgres.<referencia-del-proyecto>
+      - key: DB_USERNAME
+        sync: false
+      - key: DB_PASSWORD
+        sync: false
+      # Clave nueva solo para producción, en Base64 (mínimo 32 bytes). Generarla en
+      # PowerShell: $b = New-Object byte[] 64; [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($b); [Convert]::ToBase64String($b)
+      - key: JWT_SECRET_KEY
+        sync: false
+      - key: FIRMS_MAP_KEY
+        sync: false
+      # URL del front-end en Vercel, p. ej. https://sig-sama.vercel.app
+      - key: CORS_ALLOWED_ORIGINS
+        sync: false
+      - key: SHOW_SQL
+        value: "false"
+      - key: DB_POOL_SIZE
+        value: "5"
